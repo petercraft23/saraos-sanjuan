@@ -274,7 +274,7 @@ function hero(){
 
 function render(){
  const v=view(),V={resumen:vResumen,grupos:vGrupos,menu:vMenu,cocinitas:vCocinitas,dinero:vDinero}[v];
- root.innerHTML=`<header class="top"><div class="row"><div><h1>Comida de Navidad · Parroquia San Juan Bautista</h1><p>${esc(S.date)} · Cartagena</p><p style="margin-top:10px"><span id="st" class="pill"></span></p></div><div class="hero">${hero()}</div></div>
+ root.innerHTML=`<header class="top"><div class="row"><div><h1>Comida de Navidad · Parroquia S. Juan Bautista</h1><p>${esc(S.date)} · Cartagena</p><p style="margin-top:10px"><span id="st" class="pill"></span></p></div><div class="hero">${hero()}</div></div>
  <nav class="scroll">${TABS.map(([k,l])=>`<a href="#${k}" class="${k===v?'on':''}">${l}</a>`).join('')}</nav></header><main>${V()}</main>`;
  paintStatus();
 }
