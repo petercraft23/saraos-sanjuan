@@ -67,8 +67,8 @@ pre{white-space:pre-wrap;background:var(--soft);border-radius:14px;padding:14px;
 @media(prefers-reduced-motion:no-preference){.smk{animation:smk 3.5s ease-in-out infinite}.smk2{animation-delay:1.2s}@keyframes smk{0%{opacity:0;transform:translateY(8px)}40%{opacity:.7}100%{opacity:0;transform:translateY(-22px)}}.ray{animation:ray 3s ease-in-out infinite alternate}@keyframes ray{from{opacity:.35}to{opacity:.9}}}
 .pick{display:grid;gap:2px;padding:8px 0;min-width:230px}.pick label{display:flex;gap:8px;align-items:center;font-size:14px;min-height:36px}
 summary{cursor:pointer;list-style:none;min-height:44px;display:flex;flex-wrap:wrap;align-items:center}summary::-webkit-details-marker{display:none}summary .more{font-size:13px;font-weight:800;color:var(--pep);margin-left:4px}
-.flat input:not([type=checkbox]),.flat select{border-color:transparent;background:transparent}.flat input:hover,.flat select:hover,.flat input:focus,.flat select:focus{border-color:var(--line);background:var(--bg)}.flat select{border-color:var(--line);min-width:190px}
-.ppl{display:inline-flex;gap:6px;align-items:center;justify-content:flex-end}.ppl input[type=number]{width:72px}.ok{display:inline-flex;align-items:center;gap:2px;font-weight:800;color:var(--olive);cursor:pointer}
+.flat input:not([type=checkbox]),.flat select{border-color:transparent;background:transparent}.flat input:hover,.flat select:hover,.flat input:focus,.flat select:focus{border-color:var(--line);background:var(--bg)}.flat select{border-color:var(--line);min-width:175px}
+.ppl{display:inline-flex;gap:6px;align-items:center;justify-content:flex-end}.ppl input[type=number]{width:72px}.num{width:76px}.ok{display:inline-flex;align-items:center;gap:2px;font-weight:800;color:var(--olive);cursor:pointer}
 @media(prefers-reduced-motion:no-preference){.seg{transition:stroke-dasharray .6s ease}}
 </style></head><body><div id="root"></div><script type="application/json" id="state">{"date":"Domingo 6 de diciembre","target":100,"groups":[{"id":"atea","name":"Atea","coord":"Carmen de Salvador","people":14,"status":"estimado","notes":"Ponen los entrantes","guest":false,"dish":""},{"id":"pac","name":"PAC","coord":"Paula G. Patiño","people":45,"status":"estimado","notes":"","guest":false,"dish":"bbq"},{"id":"coro","name":"Coro","coord":"Pilar","people":10,"status":"estimado","notes":"","guest":false,"dish":""},{"id":"cateq","name":"Catequistas","coord":"Antonio","people":8,"status":"estimado","notes":"","guest":false,"dish":""},{"id":"renov","name":"Renovación","coord":"Isabel","people":15,"status":"estimado","notes":"Inma podría valer de contacto","guest":false,"dish":""},{"id":"dulce","name":"Dulce esclavitud","coord":"Rosalía","people":5,"status":"estimado","notes":"","guest":false,"dish":""},{"id":"jov","name":"Jóvenes","coord":"Joaquín","people":16,"status":"estimado","notes":"Montan mesas y sillas, recogen y barren","guest":false,"dish":""},{"id":"padres","name":"Padres jóvenes","coord":"El cura","people":8,"status":"estimado","notes":"","guest":false,"dish":""},{"id":"inv","name":"Invitados","coord":"—","people":15,"status":"estimado","notes":"No aportan comida","guest":true,"dish":""}],"items":[{"id":"ens","name":"Ensaladas","kind":"traen","est":"ensalada","group":"atea","cooks":[],"status":"pendiente","notes":""},{"id":"emb","name":"Queso, lomo y jamón","kind":"traen","est":"embutido","group":"atea","cooks":[],"status":"pendiente","notes":"Menaje"},{"id":"pla","name":"Plásticos","kind":"traen","est":"plastico","group":"","cooks":[],"status":"pendiente","notes":"200 de cada: tenedores, cuchillos, platos grandes, platos de postre, vasos, manteles de papel, servilletas"},{"id":"beb","name":"Bebidas de 2 L y cerveza","kind":"traen","est":"bebida","group":"","cooks":[],"status":"pendiente","notes":""},{"id":"ape","name":"Aceitunas, frutos secos, pan y roscas","kind":"traen","est":"aperitivo","group":"atea","cooks":[],"status":"pendiente","notes":""},{"id":"pos","name":"Postres y café","kind":"traen","est":"postre","group":"","cooks":[],"status":"pendiente","notes":""},{"id":"mes","name":"Mesas, sillas y recogida","kind":"tarea","est":"tarea","group":"jov","cooks":[],"status":"pendiente","notes":"Montar mesas y sillas; luego recoger y barrer"}],"cooks":[{"id":"pedrom","name":"Pedro (Inma)","notes":""},{"id":"alex","name":"Alex","notes":""},{"id":"carlos","name":"Carlos","notes":""},{"id":"antonio","name":"Antonio","notes":"¿Es el mismo Antonio coordinador de Catequistas?"},{"id":"miguel","name":"Miguel Ángel","notes":""},{"id":"pedrov","name":"Pedro (Virginia)","notes":""},{"id":"eduardo","name":"Eduardo","notes":""}],"expenses":[{"id":"dd278rl","buyer":"c:pedrom","item":"p1","concept":"Carne pollo","amount":220}],"transfers":[],"dishes":[{"id":"p1","name":"Paella 1","type":"paella","cooks":[],"status":"pendiente","notes":""},{"id":"p2","name":"Paella 2","type":"paella","cooks":[],"status":"pendiente","notes":""},{"id":"bbq","name":"Barbacoa express","type":"barbacoa","cooks":[],"status":"pendiente","notes":"Longaniza, panceta y cabeza de lomo"}]}</script><script id="app">{
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,6 +81,8 @@ const ST={pendiente:'Pendiente',comprado:'Comprado',listo:'Listo'};
 let S=JSON.parse(document.getElementById('state').textContent);
 let saveT=null,status='conn',armed=null,openG=null,ver=0,busy=false;
 const root=document.getElementById('root');
+function norm(){(S.groups||[]).forEach(g=>{if(g.adults==null&&g.kids==null){g.adults=+g.people||0;g.kids=0}g.people=(+g.adults||0)+(+g.kids||0)})}
+norm();
 const view=()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'resumen'};
 const total=()=>S.groups.reduce((a,g)=>a+(+g.people||0),0);
 const N=()=>total()||+S.target||100;
@@ -174,7 +176,7 @@ function pan(){
 
 function waText(){
  const L=[`*Comida de Navidad · Parroquia San Juan Bautista*`,`${S.date} · ${total()} personas apuntadas`,'','*Grupos*'];
- S.groups.forEach(g=>L.push(`• ${g.name} (${g.coord}): ${+g.people||'¿?'} pers.${g.status==='confirmado'?'':' (estimado)'} · plato: ${dishOf(g)}${itemsOf(g.id).length?' · trae: '+itemsOf(g.id).map(i=>i.name).join(', '):''}`));
+ S.groups.forEach(g=>L.push(`• ${g.name} (${g.coord}): ${+g.people||'¿?'} pers.${+g.kids?` (${+g.adults||0} adultos + ${g.kids} niños)`:''}${g.status==='confirmado'?'':' (estimado)'} · plato: ${dishOf(g)}${itemsOf(g.id).length?' · trae: '+itemsOf(g.id).map(i=>i.name).join(', '):''}`));
  if(dishes().length){L.push('','*Paellas y barbacoa (solo para los grupos que la pagan)*');dishes().forEach(d=>L.push(`• ${d.name}: ${d.gs.map(g=>g.name).join(' + ')||'sin grupo'} · ${d.n} raciones · cocinan ${d.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'}`))}
  L.push('','*Para todos*');
  S.items.forEach(i=>L.push(`• ${i.name}: ${gName(i.group)||'SIN GRUPO'}${i.kind==='cocina'?' · cocinan '+(i.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'):''}`));
@@ -201,14 +203,16 @@ function vResumen(){
 
 function vGrupos(){
  const conf=S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0);
- return `<h2>Grupos</h2><p class="note">Paella/barbacoa: solo para ese grupo, que la paga. Para todos: lo que compra y trae para compartir. Marca ✓ cuando el número sea el real.</p>
- <table class="stack flat"><thead><tr><th>Grupo</th><th>Coordinador</th><th class="n">Personas</th><th>Paella / barbacoa</th><th>Trae para todos</th></tr></thead><tbody>
- ${S.groups.map(g=>`<tr><td data-l="Grupo"><input data-k="groups" data-id="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Grupo" style="font-weight:800"></td>
- <td data-l="Coordinador"><input data-k="groups" data-id="${g.id}" data-f="coord" value="${esc(g.coord)}" aria-label="Coordinador"></td>
- <td data-l="Personas" class="n"><span class="ppl"><input type="number" min="0" data-k="groups" data-id="${g.id}" data-f="people" value="${+g.people||''}" placeholder="¿?" aria-label="Personas"><label class="ok" title="Número confirmado"><input type="checkbox" data-act="conf" data-id="${g.id}"${g.status==='confirmado'?' checked':''} aria-label="Confirmado">✓</label></span></td>
+ return `<h2>Grupos</h2><p class="note">Paella/barbacoa: solo para ese grupo, que la paga. Para todos: lo que compra y trae para compartir. Marca ✓ cuando el número sea el real. Los niños cuentan como una ración más.</p>
+ <table class="stack flat"><thead><tr><th>Grupo</th><th>Coordinador</th><th class="n">Adultos</th><th class="n">Niños</th><th class="n">Total</th><th>Paella / barbacoa</th><th>Trae para todos</th></tr></thead><tbody>
+ ${S.groups.map(g=>`<tr><td data-l="Grupo"><input data-k="groups" data-id="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Grupo" style="font-weight:800;min-width:160px"></td>
+ <td data-l="Coordinador"><input data-k="groups" data-id="${g.id}" data-f="coord" value="${esc(g.coord)}" aria-label="Coordinador" style="min-width:170px"></td>
+ <td data-l="Adultos" class="n"><input class="num" type="number" min="0" data-k="groups" data-id="${g.id}" data-f="adults" value="${+g.adults||''}" placeholder="0" aria-label="Adultos"></td>
+ <td data-l="Niños" class="n"><input class="num" type="number" min="0" data-k="groups" data-id="${g.id}" data-f="kids" value="${+g.kids||''}" placeholder="0" aria-label="Niños"></td>
+ <td data-l="Total" class="n"><span class="ppl"><b>${+g.people||0}</b><label class="ok" title="Número confirmado"><input type="checkbox" data-act="conf" data-id="${g.id}"${g.status==='confirmado'?' checked':''} aria-label="Confirmado">✓</label></span></td>
  <td data-l="Paella / barb.">${g.guest?'<span class="note">Invitados</span>':`<select data-k="groups" data-id="${g.id}" data-f="dish" aria-label="Paella o barbacoa">${opt(dishOpts(),g.dish||(itemsOf(g.id).length?'no':''))}</select>`}</td>
  <td data-l="Para todos">${g.guest?'':`<details data-g="${g.id}"${openG===g.id?' open':''}><summary>${itemsOf(g.id).map(i=>`<span class="chip">${esc(i.name)}</span>`).join('')||'<span class="note">Nada</span>'}<span class="more">Elegir ▾</span></summary><div class="pick">${S.items.map(i=>`<label><input type="checkbox" data-act="assign" data-item="${i.id}" data-group="${g.id}"${i.group===g.id?' checked':''}>${esc(i.name)}${i.group&&i.group!==g.id?` <span class="note">(${esc(gName(i.group))})</span>`:''}</label>`).join('')}</div></details>`}</td></tr>`).join('')}
- </tbody><tfoot><tr><td>Total</td><td></td><td class="n">${total()}<div class="note">${conf} confirmadas</div></td><td colspan="2"></td></tr></tfoot></table>
+ </tbody><tfoot><tr><td>Total</td><td></td><td class="n">${S.groups.reduce((a,g)=>a+(+g.adults||0),0)}</td><td class="n">${S.groups.reduce((a,g)=>a+(+g.kids||0),0)}</td><td class="n">${total()}<div class="note">${conf} confirmadas</div></td><td colspan="2"></td></tr></tfoot></table>
  <p><button class="ghost" data-act="addGroup">+ Añadir grupo</button></p>`;
 }
 function vDishes(){
@@ -301,7 +305,7 @@ function render(){
 const CFG=window.CFG||{},OK=!!(CFG.apiKey&&CFG.projectId&&!/TU_/.test(CFG.apiKey+CFG.projectId));
 let FB=null,ref=null,remote=null;
 const fromDoc=d=>{const x=d.data();return{data:JSON.parse(x.data),version:x.version}};
-function apply(r){S=r.data;S.dishes=S.dishes||[];ver=r.version;remote=null;const y=scrollY;render();scrollTo(0,y)}
+function apply(r){S=r.data;S.dishes=S.dishes||[];norm();ver=r.version;remote=null;const y=scrollY;render();scrollTo(0,y)}
 const editing=()=>{const a=document.activeElement;return a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&root.contains(a)};
 async function doSave(){
  saveT=null;if(!FB){status=OK?'err':'nocfg';paintStatus();return}
@@ -323,6 +327,7 @@ root.addEventListener('change',e=>{
  const k=t.dataset.k;if(!k||!t.dataset.f)return;
  const o=S[k].find(x=>x.id===t.dataset.id);if(!o)return;
  o[t.dataset.f]=t.type==='number'?(+t.value||0):t.value;
+ if(k==='groups'&&(t.dataset.f==='adults'||t.dataset.f==='kids'))o.people=(+o.adults||0)+(+o.kids||0);
  if(k==='items'&&t.dataset.f==='kind'&&t.value!=='cocina')o.cooks=[];
  changed();
 });
@@ -335,7 +340,7 @@ root.addEventListener('click',async e=>{
   if(k==='items'||k==='dishes')S.expenses.forEach(x=>{if(x.item===id)x.item=''});
   if(k==='dishes')S.groups.forEach(g=>{if(g.dish===id)g.dish=''});
   return changed()}
- if(a==='addGroup'){S.groups.push({id:uid(),name:'Nuevo grupo',coord:'',people:0,status:'pendiente',notes:'',dish:'',guest:false});return changed()}
+ if(a==='addGroup'){S.groups.push({id:uid(),name:'Nuevo grupo',coord:'',people:0,adults:0,kids:0,status:'pendiente',notes:'',dish:'',guest:false});return changed()}
  if(a==='addDish'){const t=b.dataset.type,n=S.dishes.filter(d=>d.type===t).length+1;S.dishes.push({id:uid(),name:t==='paella'?'Paella '+n:'Barbacoa '+n,type:t,cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='addItem'){S.items.push({id:uid(),name:'Nueva parte',kind:'traen',est:'',group:'',cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='settle'||a==='settleF'){const x=(a==='settle'?direct():debts()).list[+b.dataset.i];if(x){S.transfers.push({id:uid(),from:x.from,to:x.to,amount:Math.round(x.amt*100)/100,note:'Saldado'});changed()}}
