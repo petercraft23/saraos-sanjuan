@@ -113,6 +113,20 @@ function est(it){
   tarea:'Montar antes, recoger y barrer después'}[it.est]||'';
 }
 
+function owners(e){
+ const payers=S.groups.filter(g=>!g.guest&&+g.people>0),PT=payers.reduce((s,g)=>s+ +g.people,0),all=()=>PT?payers.map(g=>['g:'+g.id,+g.people/PT]):[];
+ if(isDish(e.item)){const ds=thing(e.item);return ds.n?ds.gs.filter(g=>+g.people).map(g=>['g:'+g.id,+g.people/ds.n]):all()}
+ const it=S.items.find(i=>i.id===e.item);if(it&&it.group&&grp(it.group))return[['g:'+it.group,1]];
+ return all();
+}
+function direct(){
+ const d={},add=(f,t,a)=>{if(!f||!t||f===t||!a)return;const k=f+'|'+t;d[k]=(d[k]||0)+a},put={};
+ for(const e of S.expenses){const a=+e.amount||0;for(const[p,s]of owners(e)){add(p,e.buyer,a*s);if(p[0]==='g')put[p]=(put[p]||0)+a*s}}
+ for(const t of S.transfers)add(t.to,t.from,+t.amount||0);
+ const list=[],seen=new Set();
+ for(const k in d){if(seen.has(k))continue;const[a,b]=k.split('|'),r=b+'|'+a;seen.add(k);seen.add(r);const n=Math.round((d[k]-(d[r]||0))*100)/100;if(Math.abs(n)>0.004)list.push(n>0?{from:a,to:b,amt:n}:{from:b,to:a,amt:-n})}
+ return{list:list.sort((x,y)=>y.amt-x.amt),put};
+}
 function debts(){
  const payers=S.groups.filter(g=>!g.guest&&+g.people>0),PT=payers.reduce((s,g)=>s+ +g.people,0);
  const bal={},paid={},share={},byGroup={},byItem={},loose=[],B=(p,a)=>{bal[p]=(bal[p]||0)+a};
@@ -165,12 +179,12 @@ function waText(){
  L.push('','*Para todos*');
  S.items.forEach(i=>L.push(`• ${i.name}: ${gName(i.group)||'SIN GRUPO'}${i.kind==='cocina'?' · cocinan '+(i.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'):''}`));
  const p=pending();if(p.length){L.push('','*Falta*');p.forEach(x=>L.push('• '+x))}
- const D=debts().list;if(D.length){L.push('','*Bizums para cuadrar cuentas*');D.forEach(x=>L.push(`• ${party(x.from)} → ${party(x.to)}: ${eur(x.amt)}`))}
+ const D=direct().list;if(D.length){L.push('','*Bizums pendientes*');D.forEach(x=>L.push(`• ${party(x.from)} → ${party(x.to)}: ${eur(x.amt)}`))}
  return L.join('\n');
 }
 
 function vResumen(){
- const T=total(),p=pending(),D=debts(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),owed=D.list.reduce((a,x)=>a+x.amt,0);
+ const T=total(),p=pending(),D=direct(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),owed=D.list.reduce((a,x)=>a+x.amt,0);
  const assigned=S.items.filter(i=>i.group).length;
  return `<div class="grid"><div class="fig">${pan()}<div class="legend">${S.groups.map((g,i)=>+g.people?`<span><i style="background:${COL[i%COL.length]}"></i>${esc(g.name)} ${+g.people}</span>`:'').join('')||'<span class="note">Cuando los coordinadores digan cuántos son, la paellera se irá llenando.</span>'}</div></div>
  <div><div class="stats">
@@ -232,20 +246,25 @@ function vCocinitas(){
 
 function vDinero(){
  const D=debts(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),P=parties(),io=[...dishes().map(d=>[d.id,d.name]),...S.items.map(i=>[i.id,i.name])];
- return `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div><div class="stat"><b>${eur(total()?spent/total():0)}</b><span>por persona apuntada</span></div><div class="stat"><b>${eur(D.list.reduce((a,x)=>a+x.amt,0))}</b><span>pendiente de ajustar</span></div></div>
- <h2>Las cuentas claras</h2><p class="note">Cada grupo paga en proporción a sus personas: las paellas y la barbacoa, solo los grupos apuntados a cada plato; lo de para todos, todos los grupos. Los invitados no pagan: su parte se reparte entre los grupos. El coordinador paga por su grupo y luego lo cobra a los suyos.</p>
- <h3 style="margin-top:18px">Bizums para ajustar cuentas</h3>
- ${D.list.length?D.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settle" data-i="${k}">Hecho</button></div>`).join(''):`<p class="note">${S.expenses.length?'Cuentas cuadradas: no hace falta ningún Bizum.':'Cuando apuntéis tickets, aquí saldrán los Bizums.'}</p>`}
- ${D.loose.length?`<p class="chip warn">${D.loose.length} ticket(s) de un plato sin grupos: se reparten entre todos hasta que se apunte algún grupo.</p>`:''}
- ${D.rows.length?`<h3 class="sec" style="margin-top:24px">Quién debe a quién</h3><table class="stack"><thead><tr><th>Persona</th><th class="n">Ha pagado</th><th class="n">Le toca</th><th class="n">Saldo</th><th></th></tr></thead><tbody>${D.rows.map(r=>`<tr><td data-l="Persona">${esc(party(r.p))}</td><td data-l="Ha pagado" class="n">${eur(r.paid)}</td><td data-l="Le toca" class="n">${eur(r.share)}</td><td data-l="Saldo" class="n" style="color:${r.bal<-0.004?'var(--pep)':r.bal>0.004?'var(--olive)':'inherit'}"><b>${eur(r.bal)}</b></td><td data-l="" class="note">${r.bal<-0.004?'debe':r.bal>0.004?'le deben':'en paz'}</td></tr>`).join('')}</tbody></table><p class="note">«Ha pagado» son los tickets. «Le toca» es su parte proporcional (los cocinitas no ponen nada por cocinar). El saldo ya descuenta los pagos hechos.</p>`:''}
+ const X=direct(),pend=X.list.reduce((a,x)=>a+x.amt,0),G=S.groups.filter(g=>!g.guest);
+ return `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div><div class="stat"><b>${eur(pend)}</b><span>pendiente de pagar</span></div><div class="stat"><b>${eur(total()?spent/total():0)}</b><span>por persona (orientativo)</span></div></div>
+ <h2>Cada grupo paga lo suyo</h2><p class="note">Lo que trae un grupo para todos lo paga ese grupo. La paella o barbacoa la paga el grupo (o los grupos) apuntados, según sus personas. Solo hay que hacer un Bizum cuando alguien adelantó dinero por otro.</p>
+ <h3 style="margin-top:18px">Bizums pendientes</h3>
+ ${X.list.length?X.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settle" data-i="${k}">Hecho</button></div>`).join(''):`<p class="note">${S.expenses.length?'Nada pendiente: cada uno ha pagado lo suyo.':'Cuando apuntéis tickets, aquí saldrán los Bizums que hagan falta.'}</p>`}
+ <h3 class="sec" style="margin-top:24px">Lo que pone cada grupo</h3><table class="stack"><thead><tr><th>Grupo</th><th class="n">Personas</th><th class="n">Pone</th><th class="n">Por persona</th></tr></thead><tbody>${G.map(g=>{const v=X.put['g:'+g.id]||0;return `<tr><td data-l="Grupo">${esc(g.name)}</td><td data-l="Personas" class="n">${+g.people||0}</td><td data-l="Pone" class="n"><b>${eur(v)}</b></td><td data-l="Por persona" class="n">${+g.people&&v?eur(v/g.people):'—'}</td></tr>`}).join('')}</tbody></table>
+ <details class="sec" style="margin-top:28px"><summary><h3>Ajuste final (al terminar) <span class="more">Ver ▾</span></h3></summary>
+ <p class="note">Cuando estén las personas y los costes definitivos: reparte todo en proporción a las personas (paellas y barbacoa entre sus grupos; lo de para todos, entre todos los grupos; los invitados no pagan) y calcula qué pagos compensarían. Es orientativo: aplicadlo solo si lo decidís.</p>
+ ${D.list.length?D.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settleF" data-i="${k}">Hecho</button></div>`).join(''):'<p class="note">Con lo apuntado ahora, no haría falta ningún ajuste.</p>'}
+ ${D.rows.length?`<table class="stack" style="margin-top:12px"><thead><tr><th>Persona</th><th class="n">Ha pagado</th><th class="n">Le tocaría</th><th class="n">Saldo</th></tr></thead><tbody>${D.rows.map(r=>`<tr><td data-l="Persona">${esc(party(r.p))}</td><td data-l="Ha pagado" class="n">${eur(r.paid)}</td><td data-l="Le tocaría" class="n">${eur(r.share)}</td><td data-l="Saldo" class="n" style="color:${r.bal<-0.004?'var(--pep)':r.bal>0.004?'var(--olive)':'inherit'}"><b>${eur(r.bal)}</b></td></tr>`).join('')}</tbody></table>`:''}
+ </details>
  <div class="sec"><h2>Tickets de compra</h2>
  <form class="form" id="fExp"><div><label for="eb">Pagó (cocinita o coordinador)</label><select id="eb" required>${opt(P,'')}</select></div><div><label for="ei">Para</label><select id="ei" required>${opt(io,'')}</select></div><div><label for="ec">Concepto</label><input id="ec" placeholder="Mercadona: arroz, pollo…"></div><div><label for="ea">Importe €</label><input id="ea" type="number" step="0.01" min="0" required></div><button>Añadir ticket</button></form>
- ${S.expenses.length?`<table class="stack"><thead><tr><th>Pagó</th><th>Para</th><th>Concepto</th><th>Lo pagan</th><th class="n">Importe</th><th></th></tr></thead><tbody>${S.expenses.map(e=>{const it=thing(e.item),payer=isDish(e.item)&&it.gs.length?it.gs.map(g=>g.name).join(' + '):'';return `<tr><td data-l="Pagó">${esc(party(e.buyer))}</td><td data-l="Para">${esc(it?.name||'¿borrado?')}</td><td data-l="Concepto">${esc(e.concept)}</td><td data-l="Lo pagan">${esc(payer||'Todos los grupos')}</td><td data-l="Importe" class="n">${eur(e.amount)}</td><td><button class="x" data-act="del" data-k="expenses" data-id="${e.id}">${armed===e.id?'¿Borrar?':'Quitar'}</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="4">Total</td><td class="n">${eur(spent)}</td><td></td></tr></tfoot></table>`:'<p class="note">Aún no hay tickets.</p>'}</div>
+ ${S.expenses.length?`<table class="stack"><thead><tr><th>Pagó</th><th>Para</th><th>Concepto</th><th>Lo pagan</th><th class="n">Importe</th><th></th></tr></thead><tbody>${S.expenses.map(e=>{const it=thing(e.item),ow=owners(e),payer=!isDish(e.item)&&!(it&&it.group&&grp(it.group))?'Todos los grupos':ow.map(([p])=>grp(p.slice(2))?.name).filter(Boolean).join(' + ');return `<tr><td data-l="Pagó">${esc(party(e.buyer))}</td><td data-l="Para">${esc(it?.name||'¿borrado?')}</td><td data-l="Concepto">${esc(e.concept)}</td><td data-l="Lo pagan">${esc(payer||'Todos los grupos')}</td><td data-l="Importe" class="n">${eur(e.amount)}</td><td><button class="x" data-act="del" data-k="expenses" data-id="${e.id}">${armed===e.id?'¿Borrar?':'Quitar'}</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="4">Total</td><td class="n">${eur(spent)}</td><td></td></tr></tfoot></table>`:'<p class="note">Aún no hay tickets.</p>'}</div>
  <div class="sec"><h2>Pagos hechos</h2><p class="note">Bizums o efectivo ya entregados, incluido el dinero que un grupo adelanta para su paella. Se descuentan solos de las cuentas.</p>
  <form class="form" id="fTr"><div><label for="tf">De</label><select id="tf">${opt(P,'g:'+(S.groups[0]?.id||''))}</select></div><div><label for="tt">A</label><select id="tt">${opt(P,'c:'+(S.cooks[0]?.id||''))}</select></div><div><label for="tn">Nota</label><input id="tn" placeholder="Bizum, efectivo…"></div><div><label for="ta">Importe €</label><input id="ta" type="number" step="0.01" min="0" required></div><button>Añadir pago</button></form>
  ${S.transfers.length?`<table class="stack"><thead><tr><th>De</th><th>A</th><th>Nota</th><th class="n">Importe</th><th></th></tr></thead><tbody>${S.transfers.map(t=>`<tr><td data-l="De">${esc(party(t.from))}</td><td data-l="A">${esc(party(t.to))}</td><td data-l="Nota">${esc(t.note)}</td><td data-l="Importe" class="n">${eur(t.amount)}</td><td><button class="x" data-act="del" data-k="transfers" data-id="${t.id}">${armed===t.id?'¿Borrar?':'Quitar'}</button></td></tr>`).join('')}</tbody></table>`:'<p class="note">Aún no hay pagos.</p>'}</div>
- <div class="sec grid"><div><h3>Coste por parte</h3><table><tbody>${Object.keys(D.byItem).filter(k=>thing(k)).map(k=>{const t=thing(k);return `<tr><td>${esc(t.name)}</td><td class="n">${eur(D.byItem[k])}</td><td class="n note">${t.gs&&t.n?eur(D.byItem[k]/t.n)+'/rac.':''}</td></tr>`}).join('')||'<tr><td class="note">Sin tickets</td></tr>'}</tbody></table></div>
- <div><h3>A cargo de cada grupo</h3><table><tbody>${S.groups.filter(g=>D.byGroup['g:'+g.id]).map(g=>`<tr><td>${esc(g.name)}</td><td class="n">${eur(D.byGroup['g:'+g.id])}</td><td class="n note">${+g.people?eur(D.byGroup['g:'+g.id]/g.people)+'/pers.':''}</td></tr>`).join('')||'<tr><td class="note">Sin tickets</td></tr>'}</tbody></table></div></div>`;
+ <div class="sec"><div><h3>Coste por parte</h3><table><tbody>${Object.keys(D.byItem).filter(k=>thing(k)).map(k=>{const t=thing(k);return `<tr><td>${esc(t.name)}</td><td class="n">${eur(D.byItem[k])}</td><td class="n note">${t.gs&&t.n?eur(D.byItem[k]/t.n)+'/rac.':''}</td></tr>`}).join('')||'<tr><td class="note">Sin tickets</td></tr>'}</tbody></table></div>
+</div>`;
 }
 
 const STXT={conn:['Conectando…',0],ok:['Guardado',0],pend:['Guardando…',0],nocfg:['Falta configurar Firebase: no se guarda',1],err:['Sin conexión: no se ha guardado',1],conflict:['Alguien guardó a la vez: repite tu cambio',1]};
@@ -319,7 +338,7 @@ root.addEventListener('click',async e=>{
  if(a==='addGroup'){S.groups.push({id:uid(),name:'Nuevo grupo',coord:'',people:0,status:'pendiente',notes:'',dish:'',guest:false});return changed()}
  if(a==='addDish'){const t=b.dataset.type,n=S.dishes.filter(d=>d.type===t).length+1;S.dishes.push({id:uid(),name:t==='paella'?'Paella '+n:'Barbacoa '+n,type:t,cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='addItem'){S.items.push({id:uid(),name:'Nueva parte',kind:'traen',est:'',group:'',cooks:[],status:'pendiente',notes:''});return changed()}
- if(a==='settle'){const x=debts().list[+b.dataset.i];if(x){S.transfers.push({id:uid(),from:x.from,to:x.to,amount:Math.round(x.amt*100)/100,note:'Saldado'});changed()}}
+ if(a==='settle'||a==='settleF'){const x=(a==='settle'?direct():debts()).list[+b.dataset.i];if(x){S.transfers.push({id:uid(),from:x.from,to:x.to,amount:Math.round(x.amt*100)/100,note:'Saldado'});changed()}}
 });
 root.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,v=id=>f.querySelector('#'+id).value;
