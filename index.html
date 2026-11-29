@@ -185,6 +185,7 @@ function waText(){
  return L.join('\n');
 }
 
+const short=d=>{const n=(d.name.match(/\d+/)||[''])[0];return d.type==='paella'?'P'+(n||''):'BBQ'+(n&&n!=='1'?n:'')};
 const sumAK=gs=>{const ad=gs.reduce((s,g)=>s+(+g.adults||0),0),ki=gs.reduce((s,g)=>s+(+g.kids||0),0);return `<b>${ad}</b> adultos · <b>${ki}</b> niños`};
 function vResumen(){
  const T=total(),p=pending(),D=direct(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),owed=D.list.reduce((a,x)=>a+x.amt,0);
@@ -193,10 +194,8 @@ function vResumen(){
  <div><div class="stats">
  <div class="stat"><b>${T}</b><span>personas previstas</span><span class="ak">${sumAK(S.groups)}</span></div>
  <div class="stat"><b>${S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0)}</b><span>personas confirmadas</span><span class="ak">${sumAK(S.groups.filter(g=>g.status==='confirmado'))}</span></div>
- <div class="stat"><b>${dishes().reduce((a,d)=>a+d.n,0)}</b><span>raciones en ${dishes().length} platos (${dishes().map(d=>d.n).join(' / ')})</span></div>
- <div class="stat"><b>${assigned}/${S.items.length}</b><span>partes para todos con grupo</span></div>
- <div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div>
- <div class="stat"><b>${eur(owed)}</b><span>pendiente de saldar</span></div></div>
+ <div class="stat"><b>${dishes().reduce((a,d)=>a+d.n,0)}</b><span>raciones de paella y barbacoa</span><span class="ak">${dishes().map(d=>`${esc(short(d))} <b>${d.n}</b>`).join(' · ')||'Sin platos'}</span></div>
+ ${assigned===S.items.length?`<div class="stat"><b>✓</b><span>partes para todos</span><span class="ak"><b>Todo asignado</b></span></div>`:`<div class="stat"><b>${assigned}/${S.items.length}</b><span>partes para todos con grupo</span><span class="ak">Faltan: ${S.items.filter(i=>!i.group).map(i=>esc(i.name)).join(', ')}</span></div>`}</div>
  <h3>Lo que falta por cerrar</h3><ul class="todo">${p.length?p.map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">Todo asignado. ¡A cocinar!</li>'}</ul></div></div>
  <div class="sec"><h2>Resumen para el grupo de WhatsApp</h2><p class="note">Se genera solo con lo que hay apuntado.</p>
  <button class="sun" data-act="copy">Copiar resumen</button> <span id="copied" class="note"></span><pre id="wa">${esc(waText())}</pre></div>`;
