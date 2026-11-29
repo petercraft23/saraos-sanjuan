@@ -32,7 +32,7 @@ main{max-width:1240px;margin:0 auto;padding:28px max(5vw,16px) 64px}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px}
 .stat{background:var(--soft);border-radius:14px;padding:14px 16px}
 .stat b{display:block;font:800 clamp(28px,4vw,38px)/1.1 "Baloo 2",sans-serif}
-.stat span{font-size:14px;color:var(--mute)}
+.stat span{font-size:14px;color:var(--mute)}.stat .ak{display:block;margin-top:6px;font-size:15px;color:var(--ink)}.stat .ak b{display:inline;font:inherit;font-weight:800}
 .todo{list-style:none;padding:0;margin:0}
 .todo li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .todo li::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--pep);margin-top:8px}
@@ -185,13 +185,14 @@ function waText(){
  return L.join('\n');
 }
 
+const sumAK=gs=>{const ad=gs.reduce((s,g)=>s+(+g.adults||0),0),ki=gs.reduce((s,g)=>s+(+g.kids||0),0);return `<b>${ad}</b> adultos · <b>${ki}</b> niños`};
 function vResumen(){
  const T=total(),p=pending(),D=direct(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),owed=D.list.reduce((a,x)=>a+x.amt,0);
  const assigned=S.items.filter(i=>i.group).length;
  return `<div class="grid"><div class="fig">${pan()}<div class="legend">${S.groups.map((g,i)=>+g.people?`<span><i style="background:${COL[i%COL.length]}"></i>${esc(g.name)} ${+g.people}</span>`:'').join('')||'<span class="note">Cuando los coordinadores digan cuántos son, la paellera se irá llenando.</span>'}</div></div>
  <div><div class="stats">
- <div class="stat"><b>${T}</b><span>personas · previstas <input type="number" min="0" data-root="target" value="${+S.target||0}" style="width:90px;display:inline-block;min-height:36px;padding:4px 8px" aria-label="Personas previstas"></span></div>
- <div class="stat"><b>${S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0)}</b><span>personas confirmadas (resto estimado)</span></div>
+ <div class="stat"><b>${T}</b><span>personas previstas</span><span class="ak">${sumAK(S.groups)}</span></div>
+ <div class="stat"><b>${S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0)}</b><span>personas confirmadas</span><span class="ak">${sumAK(S.groups.filter(g=>g.status==='confirmado'))}</span></div>
  <div class="stat"><b>${dishes().reduce((a,d)=>a+d.n,0)}</b><span>raciones en ${dishes().length} platos (${dishes().map(d=>d.n).join(' / ')})</span></div>
  <div class="stat"><b>${assigned}/${S.items.length}</b><span>partes para todos con grupo</span></div>
  <div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div>
