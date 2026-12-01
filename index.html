@@ -95,12 +95,16 @@ const parties=()=>[...S.cooks.map(c=>['c:'+c.id,c.name+' · cocinita']),...S.gro
 const opt=(list,sel)=>list.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
 const itemsOf=gid=>S.items.filter(i=>i.group===gid);
 S.dishes=S.dishes||[];
-const dishes=()=>S.dishes.map(d=>{const gs=S.groups.filter(g=>g.dish===d.id);return{d,id:d.id,name:d.name,type:d.type,cooks:d.cooks,gs,n:gs.reduce((a,g)=>a+(+g.people||0),0)}});
+const wOf=d=>+d.w>0?+d.w:(d.type==='paella'?1:2);
+const maxP=()=>+S.maxPaella>0?+S.maxPaella:40;
+const dishes=()=>{const T=total(),W=S.dishes.reduce((a,d)=>a+wOf(d),0)||1,ex=S.dishes.map(d=>T*wOf(d)/W),ns=ex.map(Math.floor);let r=T-ns.reduce((a,b)=>a+b,0);ex.map((x,i)=>[x-ns[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(r>0&&W){ns[i]++;r--}});
+ return S.dishes.map((d,k)=>{const gs=S.groups.filter(g=>g.dish===d.id);return{d,id:d.id,name:d.name,type:d.type,cooks:d.cooks,gs,sp:gs.reduce((a,g)=>a+(+g.people||0),0),w:wOf(d),n:ns[k]}})};
+const over=()=>dishes().filter(d=>d.type==='paella'&&d.n>maxP());
 const dishOpts=()=>[['','Sin decidir'],...S.dishes.map(d=>[d.id,d.name]),['no','No']];
 const dishOf=g=>g.guest?'Invitados':(dishOpts().find(o=>o[0]===(g.dish||(itemsOf(g.id).length?'no':'')))||['','Sin decidir'])[1];
 const isDish=id=>S.dishes.some(d=>d.id===id);
 const thing=id=>isDish(id)?dishes().find(d=>d.id===id):S.items.find(i=>i.id===id);
-const estDish=d=>!d.n?'Sin grupos todavía':d.type==='paella'?`${d.n} raciones · ${(d.n*0.1).toFixed(1).replace('.',',')} kg de arroz`+(d.n>45?' · ¡mucha gente! valorar otra paella':''):`${d.n} raciones · ≈ ${(d.n*0.25).toFixed(1).replace('.',',')} kg de carne`;
+const estDish=d=>!d.n?'Sin personas todavía':d.type==='paella'?`${(d.n*0.1).toFixed(1).replace('.',',')} kg de arroz`+(d.n>maxP()?` · ⚠ pasa de ${maxP()}: valorad otra paella`:''):`≈ ${(d.n*0.25).toFixed(1).replace('.',',')} kg de carne (longaniza, panceta, cabeza de lomo)`;
 
 function est(it){
  const n=N(),np=S.items.filter(i=>i.est==='paella').length||1,c=Math.ceil;
@@ -117,7 +121,7 @@ function est(it){
 
 function owners(e){
  const payers=S.groups.filter(g=>!g.guest&&+g.people>0),PT=payers.reduce((s,g)=>s+ +g.people,0),all=()=>PT?payers.map(g=>['g:'+g.id,+g.people/PT]):[];
- if(isDish(e.item)){const ds=thing(e.item);return ds.n?ds.gs.filter(g=>+g.people).map(g=>['g:'+g.id,+g.people/ds.n]):all()}
+ if(isDish(e.item)){const ds=thing(e.item);return ds.sp?ds.gs.filter(g=>+g.people).map(g=>['g:'+g.id,+g.people/ds.sp]):all()}
  const it=S.items.find(i=>i.id===e.item);if(it&&it.group&&grp(it.group))return[['g:'+it.group,1]];
  return all();
 }
@@ -135,7 +139,6 @@ function debts(){
  for(const e of S.expenses){
   const a=+e.amount||0;if(!a)continue;byItem[e.item]=(byItem[e.item]||0)+a;
   let pay=[];
-  if(isDish(e.item)){const ds=thing(e.item);if(ds.n)pay=ds.gs.filter(g=>+g.people).map(g=>['g:'+g.id,+g.people/ds.n]);else loose.push(e)}
   if(!pay.length&&PT)pay=payers.map(g=>['g:'+g.id,+g.people/PT]);
   B(e.buyer,a);paid[e.buyer]=(paid[e.buyer]||0)+a;
   for(const[p,s]of pay){B(p,-a*s);share[p]=(share[p]||0)+a*s;byGroup[p]=(byGroup[p]||0)+a*s}
@@ -151,10 +154,11 @@ function debts(){
 
 function pending(){
  const p=[];
- S.groups.filter(g=>!(+g.people)).forEach(g=>p.push(`${g.name}: falta saber cuántos son (${g.coord})`));
+ S.groups.filter(g=>!(+g.people)&&g.status!=='confirmado').forEach(g=>p.push(`${g.name}: falta saber cuántos son (${g.coord})`));
  {const nc=S.groups.filter(g=>+g.people&&g.status!=='confirmado');if(nc.length)p.push(`Confirmar número real: ${nc.map(g=>g.name).join(', ')}`)}
- S.groups.filter(g=>!g.guest&&!g.dish&&!itemsOf(g.id).length).forEach(g=>p.push(`${g.name}: decidir si se apunta a una paella, a la barbacoa o a nada`));
- dishes().filter(d=>!d.gs.length).forEach(d=>p.push(`${d.name}: ningún grupo apuntado`));
+ S.groups.filter(g=>!g.guest&&+g.people&&!g.dish&&!itemsOf(g.id).length).forEach(g=>p.push(`${g.name}: decidir si se apunta a una paella, a la barbacoa o a nada`));
+ dishes().filter(d=>!d.gs.length).forEach(d=>p.push(`${d.name}: ningún grupo lo paga todavía`));
+ over().forEach(d=>p.push(`${d.name}: ${d.n} raciones, pasa de ${maxP()} por paella → valorad otra paella`));
  S.items.filter(i=>!i.group).forEach(i=>p.push(`${i.name}: sin grupo asignado`));
  dishes().filter(d=>!d.cooks.length).forEach(d=>p.push(`${d.name}: sin cocinitas`));
  S.items.filter(i=>i.kind==='cocina'&&!i.cooks.length).forEach(i=>p.push(`${i.name}: sin cocinitas`));
@@ -162,7 +166,7 @@ function pending(){
 }
 
 function pan(){
- const T=total(),full=Math.max(T,+S.target||100),C=2*Math.PI*74;let off=0;
+ const T=total(),full=Math.max(T,1),C=2*Math.PI*74;let off=0;
  const segs=S.groups.map((g,i)=>{const v=+g.people||0;if(!v)return'';const L=C*v/full;const s=`<circle class="seg" cx="160" cy="130" r="74" fill="none" stroke="${COL[i%COL.length]}" stroke-width="40" stroke-dasharray="${L.toFixed(2)} ${(C-L).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 160 130)"/>`;off+=L;return s}).join('');
  return `<svg viewBox="0 0 320 250" role="img" aria-label="${T} personas apuntadas de ${full} previstas">
  <ellipse cx="160" cy="236" rx="120" ry="9" fill="#000" opacity=".12"/>
@@ -171,13 +175,13 @@ function pan(){
  <circle cx="160" cy="130" r="74" fill="none" stroke="#e7b53a" stroke-width="40"/>${segs}
  <circle cx="160" cy="130" r="54" fill="#fbe7a6"/><path d="M78 92a100 100 0 0 1 60-52" stroke="#fff" stroke-width="5" fill="none" opacity=".5" stroke-linecap="round"/>
  <text x="160" y="134" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="40" fill="#221a05">${T}</text>
- <text x="160" y="156" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="13" fill="#5b4a1c">de ${full} personas</text></svg>`;
+ <text x="160" y="156" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="13" fill="#5b4a1c">personas</text></svg>`;
 }
 
 function waText(){
  const L=[`*Comida de Navidad · Parroquia San Juan Bautista*`,`${S.date} · ${total()} personas apuntadas`,'','*Grupos*'];
  S.groups.forEach(g=>L.push(`• ${g.name} (${g.coord}): ${+g.people||'¿?'} pers.${+g.kids?` (${+g.adults||0} adultos + ${g.kids} niños)`:''}${g.status==='confirmado'?'':' (estimado)'} · plato: ${dishOf(g)}${itemsOf(g.id).length?' · trae: '+itemsOf(g.id).map(i=>i.name).join(', '):''}`));
- if(dishes().length){L.push('','*Paellas y barbacoa (solo para los grupos que la pagan)*');dishes().forEach(d=>L.push(`• ${d.name}: ${d.gs.map(g=>g.name).join(' + ')||'sin grupo'} · ${d.n} raciones · cocinan ${d.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'}`))}
+ if(dishes().length){L.push('',`*Paellas y barbacoa (para todos: ${total()} personas)*`);dishes().forEach(d=>L.push(`• ${d.name}: ${d.n} raciones · la paga ${d.gs.map(g=>g.name).join(' + ')||'¿?'} · cocinan ${d.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'}`))}
  L.push('','*Para todos*');
  S.items.forEach(i=>L.push(`• ${i.name}: ${gName(i.group)||'SIN GRUPO'}${i.kind==='cocina'?' · cocinan '+(i.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'):''}`));
  const p=pending();if(p.length){L.push('','*Falta*');p.forEach(x=>L.push('• '+x))}
@@ -194,7 +198,7 @@ function vResumen(){
  <div><div class="stats">
  <div class="stat"><b>${T}</b><span>personas previstas</span><span class="ak">${sumAK(S.groups)}</span></div>
  <div class="stat"><b>${S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0)}</b><span>personas confirmadas</span><span class="ak">${sumAK(S.groups.filter(g=>g.status==='confirmado'))}</span></div>
- <div class="stat"><b>${dishes().reduce((a,d)=>a+d.n,0)}</b><span>raciones de paella y barbacoa</span><span class="ak">${dishes().map(d=>`${esc(short(d))} <b>${d.n}</b>`).join(' · ')||'Sin platos'}</span></div>
+ <div class="stat"><b>${dishes().reduce((a,d)=>a+d.n,0)}</b><span>raciones de paella y barbacoa para todos</span><span class="ak">${dishes().map(d=>`${esc(short(d))} <b>${d.n}</b>`).join(' · ')||'Sin platos'}</span><span class="ak">${over().length?`<span style="color:var(--pep)">⚠ ${over().map(d=>esc(short(d))).join(', ')} ${over().length>1?'pasan':'pasa'} de ${maxP()}: valorad otra paella</span>`:'✓ Suficiente para todos'}</span></div>
  ${assigned===S.items.length?`<div class="stat"><b>✓</b><span>partes para todos</span><span class="ak"><b>Todo asignado</b></span></div>`:`<div class="stat"><b>${assigned}/${S.items.length}</b><span>partes para todos con grupo</span><span class="ak">Faltan: ${S.items.filter(i=>!i.group).map(i=>esc(i.name)).join(', ')}</span></div>`}</div>
  <h3>Lo que falta por cerrar</h3><ul class="todo">${p.length?p.map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">Todo asignado. ¡A cocinar!</li>'}</ul></div></div>
  <div class="sec"><h2>Resumen para el grupo de WhatsApp</h2><p class="note">Se genera solo con lo que hay apuntado.</p>
@@ -203,22 +207,23 @@ function vResumen(){
 
 function vGrupos(){
  const conf=S.groups.filter(g=>g.status==='confirmado').reduce((a,g)=>a+(+g.people||0),0);
- return `<h2>Grupos</h2><p class="note">Paella/barbacoa: solo para ese grupo, que la paga. Para todos: lo que compra y trae para compartir. Marca ✓ cuando el número sea el real. Los niños cuentan como una ración más.</p>
- <table class="stack flat"><thead><tr><th>Grupo</th><th>Coordinador</th><th class="n">Adultos</th><th class="n">Niños</th><th class="n">Total</th><th>Paella / barbacoa</th><th>Trae para todos</th></tr></thead><tbody>
+ return `<h2>Grupos</h2><p class="note">Plato: el grupo paga ese plato y decide qué lleva; se cocina para todos. Para todos: lo que compra y trae para compartir. Marca ✓ cuando el número sea el real. Los niños cuentan como una ración más.</p>
+ <table class="stack flat"><thead><tr><th>Grupo</th><th>Coordinador</th><th class="n">Adultos</th><th class="n">Niños</th><th class="n">Total</th><th>Paga el plato</th><th>Trae para todos</th></tr></thead><tbody>
  ${S.groups.map(g=>`<tr><td data-l="Grupo"><input data-k="groups" data-id="${g.id}" data-f="name" value="${esc(g.name)}" aria-label="Grupo" style="font-weight:800;min-width:160px"></td>
  <td data-l="Coordinador"><input data-k="groups" data-id="${g.id}" data-f="coord" value="${esc(g.coord)}" aria-label="Coordinador" style="min-width:170px"></td>
  <td data-l="Adultos" class="n"><input class="num" type="number" min="0" data-k="groups" data-id="${g.id}" data-f="adults" value="${+g.adults||''}" placeholder="0" aria-label="Adultos"></td>
  <td data-l="Niños" class="n"><input class="num" type="number" min="0" data-k="groups" data-id="${g.id}" data-f="kids" value="${+g.kids||''}" placeholder="0" aria-label="Niños"></td>
  <td data-l="Total" class="n"><span class="ppl"><b>${+g.people||0}</b><label class="ok" title="Número confirmado"><input type="checkbox" data-act="conf" data-id="${g.id}"${g.status==='confirmado'?' checked':''} aria-label="Confirmado">✓</label></span></td>
- <td data-l="Paella / barb.">${g.guest?'<span class="note">Invitados</span>':`<select data-k="groups" data-id="${g.id}" data-f="dish" aria-label="Paella o barbacoa">${opt(dishOpts(),g.dish||(itemsOf(g.id).length?'no':''))}</select>`}</td>
+ <td data-l="Paga plato">${g.guest?'<span class="note">Invitados</span>':`<select data-k="groups" data-id="${g.id}" data-f="dish" aria-label="Paella o barbacoa">${opt(dishOpts(),g.dish||(itemsOf(g.id).length?'no':''))}</select>`}</td>
  <td data-l="Para todos">${g.guest?'':`<details data-g="${g.id}"${openG===g.id?' open':''}><summary>${itemsOf(g.id).map(i=>`<span class="chip">${esc(i.name)}</span>`).join('')||'<span class="note">Nada</span>'}<span class="more">Elegir ▾</span></summary><div class="pick">${S.items.map(i=>`<label><input type="checkbox" data-act="assign" data-item="${i.id}" data-group="${g.id}"${i.group===g.id?' checked':''}>${esc(i.name)}${i.group&&i.group!==g.id?` <span class="note">(${esc(gName(i.group))})</span>`:''}</label>`).join('')}</div></details>`}</td></tr>`).join('')}
  </tbody><tfoot><tr><td>Total</td><td></td><td class="n">${S.groups.reduce((a,g)=>a+(+g.adults||0),0)}</td><td class="n">${S.groups.reduce((a,g)=>a+(+g.kids||0),0)}</td><td class="n">${total()}<div class="note">${conf} confirmadas</div></td><td colspan="2"></td></tr></tfoot></table>
  <p><button class="ghost" data-act="addGroup">+ Añadir grupo</button></p>`;
 }
 function vDishes(){
- const D=dishes();
- return `<h2>Paellas y barbacoa</h2><p class="note">Cada plato es solo para los grupos que se apuntan a él (en la pestaña Grupos) y lo pagan entre ellos según personas. Si un plato pasa de unas 45 raciones, conviene abrir otra paella.</p>
- <table class="stack"><thead><tr><th>Plato</th><th>Grupos</th><th class="n">Raciones</th><th>Cantidad orientativa</th><th>Cocinitas</th><th>Estado</th><th></th></tr></thead><tbody>${D.map(d=>`<tr><td data-l="Plato"><input data-k="dishes" data-id="${d.id}" data-f="name" value="${esc(d.name)}" aria-label="Plato"></td><td data-l="Grupos">${d.gs.map(g=>`<span class="chip">${esc(g.name)} ${+g.people||0}</span>`).join('')||'<a href="#grupos" class="chip warn">Ninguno</a>'}</td><td data-l="Raciones" class="n"><b>${d.n}</b></td><td data-l="Cantidad" class="est">${esc(estDish(d))}</td><td data-l="Cocinitas">${d.cooks.map(c=>`<span class="chip">${esc(cook(c)?.name)}</span>`).join('')||'<a href="#cocinitas" class="chip warn">Asignar</a>'}</td><td data-l="Estado"><select data-k="dishes" data-id="${d.id}" data-f="status" aria-label="Estado">${opt([['pendiente','Pendiente'],['pagado','Dinero recibido'],['comprado','Comprado'],['listo','Listo']],d.d.status||'pendiente')}</select></td><td><button class="x" data-act="del" data-k="dishes" data-id="${d.id}">${armed===d.id?'¿Borrar?':'Quitar'}</button></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${D.reduce((a,d)=>a+d.n,0)}</td><td colspan="4" class="note">${S.groups.filter(g=>!g.dish||g.dish==='no').reduce((a,g)=>a+(+g.people||0),0)} personas sin plato cocinado</td></tr></tfoot></table>
+ const D=dishes(),T=total();
+ return `<h2>Paellas y barbacoa</h2><p class="note">Se cocinan <b>para todos</b> (${T} personas). Los grupos apuntados a cada plato (en Grupos) lo pagan y deciden qué lleva; lo cocinan los cocinitas. Las raciones se reparten según el <b>peso</b> de cada plato: con peso 1 · 1 · 2, de cada 80 personas salen 20 · 20 · 40.</p>
+ <p class="note">Máximo de raciones por paellera: <input type="number" min="1" data-root="maxPaella" value="${maxP()}" style="width:80px;display:inline-block;min-height:36px;padding:4px 8px" aria-label="Máximo por paella"></p>
+ <table class="stack"><thead><tr><th>Plato</th><th>Lo paga</th><th class="n">Peso</th><th class="n">Raciones</th><th>Cantidad orientativa</th><th>Cocinitas</th><th>Estado</th><th></th></tr></thead><tbody>${D.map(d=>`<tr><td data-l="Plato"><input data-k="dishes" data-id="${d.id}" data-f="name" value="${esc(d.name)}" aria-label="Plato"></td><td data-l="Lo paga">${d.gs.map(g=>`<span class="chip">${esc(g.name)}</span>`).join('')||'<a href="#grupos" class="chip warn">Nadie</a>'}</td><td data-l="Peso" class="n"><input class="num" type="number" min="0" step="0.5" data-k="dishes" data-id="${d.id}" data-f="w" value="${d.w}" aria-label="Peso"></td><td data-l="Raciones" class="n"><b style="${d.type==='paella'&&d.n>maxP()?'color:var(--pep)':''}">${d.n}</b></td><td data-l="Cantidad" class="est">${esc(estDish(d))}</td><td data-l="Cocinitas">${d.cooks.map(c=>`<span class="chip">${esc(cook(c)?.name)}</span>`).join('')||'<a href="#cocinitas" class="chip warn">Asignar</a>'}</td><td data-l="Estado"><select data-k="dishes" data-id="${d.id}" data-f="status" aria-label="Estado">${opt([['pendiente','Pendiente'],['pagado','Dinero recibido'],['comprado','Comprado'],['listo','Listo']],d.d.status||'pendiente')}</select></td><td><button class="x" data-act="del" data-k="dishes" data-id="${d.id}">${armed===d.id?'¿Borrar?':'Quitar'}</button></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="n">${D.reduce((a,d)=>a+d.n,0)}</td><td colspan="4" class="note">${over().length?`⚠ ${over().map(d=>esc(d.name)).join(', ')} ${over().length>1?'pasan':'pasa'} de ${maxP()} raciones: añadid otra paella con el botón de abajo`:'✓ Suficiente para todos'}</td></tr></tfoot></table>
  <p><button class="ghost" data-act="addDish" data-type="paella">+ Añadir paella</button> <button class="ghost" data-act="addDish" data-type="barbacoa">+ Añadir barbacoa</button></p>`;
 }
 
@@ -252,12 +257,12 @@ function vDinero(){
  const D=debts(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),P=parties(),io=[...dishes().map(d=>[d.id,d.name]),...S.items.map(i=>[i.id,i.name])];
  const X=direct(),pend=X.list.reduce((a,x)=>a+x.amt,0),G=S.groups.filter(g=>!g.guest);
  return `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div><div class="stat"><b>${eur(pend)}</b><span>pendiente de pagar</span></div><div class="stat"><b>${eur(total()?spent/total():0)}</b><span>por persona (orientativo)</span></div></div>
- <h2>Cada grupo paga lo suyo</h2><p class="note">Lo que trae un grupo para todos lo paga ese grupo. La paella o barbacoa la paga el grupo (o los grupos) apuntados, según sus personas. Solo hay que hacer un Bizum cuando alguien adelantó dinero por otro.</p>
+ <h2>Cada grupo paga lo suyo</h2><p class="note">Lo que trae un grupo para todos lo paga ese grupo. Cada paella o barbacoa la paga el grupo (o los grupos) que se la asignan, aunque se come entre todos. Solo hay que hacer un Bizum cuando alguien adelantó dinero por otro.</p>
  <h3 style="margin-top:18px">Bizums pendientes</h3>
  ${X.list.length?X.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settle" data-i="${k}">Hecho</button></div>`).join(''):`<p class="note">${S.expenses.length?'Nada pendiente: cada uno ha pagado lo suyo.':'Cuando apuntéis tickets, aquí saldrán los Bizums que hagan falta.'}</p>`}
  <h3 class="sec" style="margin-top:24px">Lo que pone cada grupo</h3><table class="stack"><thead><tr><th>Grupo</th><th class="n">Personas</th><th class="n">Pone</th><th class="n">Por persona</th></tr></thead><tbody>${G.map(g=>{const v=X.put['g:'+g.id]||0;return `<tr><td data-l="Grupo">${esc(g.name)}</td><td data-l="Personas" class="n">${+g.people||0}</td><td data-l="Pone" class="n"><b>${eur(v)}</b></td><td data-l="Por persona" class="n">${+g.people&&v?eur(v/g.people):'—'}</td></tr>`}).join('')}</tbody></table>
  <details class="sec" style="margin-top:28px"><summary><h3>Ajuste final (al terminar) <span class="more">Ver ▾</span></h3></summary>
- <p class="note">Cuando estén las personas y los costes definitivos: reparte todo en proporción a las personas (paellas y barbacoa entre sus grupos; lo de para todos, entre todos los grupos; los invitados no pagan) y calcula qué pagos compensarían. Es orientativo: aplicadlo solo si lo decidís.</p>
+ <p class="note">Cuando estén las personas y los costes definitivos: reparte todo en proporción a las personas (paellas, barbacoa y lo de para todos, entre todos los grupos; los invitados no pagan) y calcula qué pagos compensarían. Es orientativo: aplicadlo solo si lo decidís.</p>
  ${D.list.length?D.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settleF" data-i="${k}">Hecho</button></div>`).join(''):'<p class="note">Con lo apuntado ahora, no haría falta ningún ajuste.</p>'}
  ${D.rows.length?`<table class="stack" style="margin-top:12px"><thead><tr><th>Persona</th><th class="n">Ha pagado</th><th class="n">Le tocaría</th><th class="n">Saldo</th></tr></thead><tbody>${D.rows.map(r=>`<tr><td data-l="Persona">${esc(party(r.p))}</td><td data-l="Ha pagado" class="n">${eur(r.paid)}</td><td data-l="Le tocaría" class="n">${eur(r.share)}</td><td data-l="Saldo" class="n" style="color:${r.bal<-0.004?'var(--pep)':r.bal>0.004?'var(--olive)':'inherit'}"><b>${eur(r.bal)}</b></td></tr>`).join('')}</tbody></table>`:''}
  </details>
@@ -341,7 +346,7 @@ root.addEventListener('click',async e=>{
   if(k==='dishes')S.groups.forEach(g=>{if(g.dish===id)g.dish=''});
   return changed()}
  if(a==='addGroup'){S.groups.push({id:uid(),name:'Nuevo grupo',coord:'',people:0,adults:0,kids:0,status:'pendiente',notes:'',dish:'',guest:false});return changed()}
- if(a==='addDish'){const t=b.dataset.type,n=S.dishes.filter(d=>d.type===t).length+1;S.dishes.push({id:uid(),name:t==='paella'?'Paella '+n:'Barbacoa '+n,type:t,cooks:[],status:'pendiente',notes:''});return changed()}
+ if(a==='addDish'){const t=b.dataset.type,n=S.dishes.filter(d=>d.type===t).length+1;S.dishes.push({id:uid(),name:t==='paella'?'Paella '+n:'Barbacoa '+n,type:t,w:t==='paella'?1:2,cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='addItem'){S.items.push({id:uid(),name:'Nueva parte',kind:'traen',est:'',group:'',cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='settle'||a==='settleF'){const x=(a==='settle'?direct():debts()).list[+b.dataset.i];if(x){S.transfers.push({id:uid(),from:x.from,to:x.to,amount:Math.round(x.amt*100)/100,note:'Saldado'});changed()}}
 });
