@@ -81,7 +81,8 @@ const ST={pendiente:'Pendiente',comprado:'Comprado',listo:'Listo'};
 let S=JSON.parse(document.getElementById('state').textContent);
 let saveT=null,status='conn',armed=null,openG=null,ver=0,busy=false;
 const root=document.getElementById('root');
-function norm(){(S.groups||[]).forEach(g=>{if(g.adults==null&&g.kids==null){g.adults=+g.people||0;g.kids=0}g.people=(+g.adults||0)+(+g.kids||0)})}
+const AFAM0=[['af1','Antonio y Paula',2,2],['af2','Edu y Belén',2,4],['af3','Carmen y Edu',2,4],['af4','Inma y Pedro',2,2],['af5','Los Pastor',5,0],['af6','Pilar y Carlos',2,3],['af7','Pedro y Virginia',2,3]];
+function norm(){if(!Array.isArray(S.afam))S.afam=AFAM0.map(([id,name,a,n])=>({id,name,a,n,paid:false}));if(!(+S.aAmount>0))S.aAmount=20;(S.groups||[]).forEach(g=>{if(g.adults==null&&g.kids==null){g.adults=+g.people||0;g.kids=0}g.people=(+g.adults||0)+(+g.kids||0)})}
 norm();
 const view=()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'resumen'};
 const total=()=>S.groups.reduce((a,g)=>a+(+g.people||0),0);
@@ -185,6 +186,7 @@ function waText(){
  L.push('','*Para todos*');
  S.items.forEach(i=>L.push(`• ${i.name}: ${gName(i.group)||'SIN GRUPO'}${i.kind==='cocina'?' · cocinan '+(i.cooks.map(c=>cook(c)?.name).filter(Boolean).join(', ')||'¿?'):''}`));
  const p=pending();if(p.length){L.push('','*Falta*');p.forEach(x=>L.push('• '+x))}
+ if(S.afam&&S.afam.length){const o=S.afam.filter(f=>!f.paid);L.push('',`*Bizum a Antonio (${eur(+S.aAmount||0)} por familia)*`,o.length?`Pagado ${S.afam.length-o.length} de ${S.afam.length}. Faltan: ${o.map(f=>f.name).join(', ')}`:'✓ Todas las familias han pagado')}
  const D=direct().list;if(D.length){L.push('','*Bizums pendientes*');D.forEach(x=>L.push(`• ${party(x.from)} → ${party(x.to)}: ${eur(x.amt)}`))}
  return L.join('\n');
 }
@@ -253,10 +255,18 @@ function vCocinitas(){
  <div class="sec"><h3>Qué hace cada uno</h3><ul class="todo">${S.cooks.map(c=>{const t=ck.filter(i=>i.cooks.includes(c.id));return `<li class="${t.length?'ok':''}"><span><b>${esc(c.name)}</b>: ${t.length?t.map(i=>esc(i.name)+(i.gs?' ('+i.n+' rac.)':'')).join(' · '):'sin asignar todavía'}</span></li>`}).join('')}</ul></div>`;
 }
 
+function vAntonio(){
+ const F=S.afam||[],amt=+S.aAmount||0,paid=F.filter(f=>f.paid),owed=F.filter(f=>!f.paid);
+ return `<h2>Pagos a Antonio</h2><p class="note">Cada familia le hace un Bizum de <input type="number" min="0" step="1" data-root="aAmount" value="${amt}" style="width:72px;display:inline-block;min-height:36px;padding:4px 8px" aria-label="Importe por familia"> €. Marca ✓ cuando llegue.</p>
+ <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(paid.length*amt)}</b><span>recogido de ${eur(F.length*amt)}</span><span class="ak"><b>${paid.length}</b> de <b>${F.length}</b> familias</span></div><div class="stat"><b>${owed.length?eur(owed.length*amt):'✓'}</b><span>${owed.length?'falta por llegar':'todo pagado'}</span><span class="ak">${owed.length?'Faltan: '+owed.map(f=>esc(f.name)).join(', '):'¡Gracias a todos!'}</span></div></div>
+ <table class="stack flat"><thead><tr><th>Familia</th><th class="n">Adultos</th><th class="n">Niños</th><th class="n">Bizum</th><th>Pagado</th><th></th></tr></thead><tbody>${F.map(f=>`<tr><td data-l="Familia"><input data-k="afam" data-id="${f.id}" data-f="name" value="${esc(f.name)}" aria-label="Familia" style="font-weight:800;min-width:160px"></td><td data-l="Adultos" class="n"><input class="num" type="number" min="0" data-k="afam" data-id="${f.id}" data-f="a" value="${+f.a||0}" aria-label="Adultos"></td><td data-l="Niños" class="n"><input class="num" type="number" min="0" data-k="afam" data-id="${f.id}" data-f="n" value="${+f.n||0}" aria-label="Niños"></td><td data-l="Bizum" class="n">${eur(amt)}</td><td data-l="Pagado"><label class="ok" style="min-height:44px"><input type="checkbox" data-act="apaid" data-id="${f.id}"${f.paid?' checked':''} aria-label="Pagado"> ${f.paid?'Pagado':'<span class="note">Pendiente</span>'}</label></td><td><button class="x" data-act="del" data-k="afam" data-id="${f.id}">${armed===f.id?'¿Borrar?':'Quitar'}</button></td></tr>`).join('')}</tbody>
+ <tfoot><tr><td>Total</td><td class="n">${F.reduce((s,f)=>s+(+f.a||0),0)}</td><td class="n">${F.reduce((s,f)=>s+(+f.n||0),0)}</td><td class="n">${eur(F.length*amt)}</td><td>${paid.length}/${F.length}</td><td></td></tr></tfoot></table>
+ <p><button class="ghost" data-act="addAfam">+ Añadir familia</button></p>`;
+}
 function vDinero(){
  const D=debts(),spent=S.expenses.reduce((a,e)=>a+(+e.amount||0),0),P=parties(),io=[...dishes().map(d=>[d.id,d.name]),...S.items.map(i=>[i.id,i.name])];
  const X=direct(),pend=X.list.reduce((a,x)=>a+x.amt,0),G=S.groups.filter(g=>!g.guest);
- return `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div><div class="stat"><b>${eur(pend)}</b><span>pendiente de pagar</span></div><div class="stat"><b>${eur(total()?spent/total():0)}</b><span>por persona (orientativo)</span></div></div>
+ return vAntonio()+`<div class="stats sec" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><div class="stat"><b>${eur(spent)}</b><span>gastado en tickets</span></div><div class="stat"><b>${eur(pend)}</b><span>pendiente de pagar</span></div><div class="stat"><b>${eur(total()?spent/total():0)}</b><span>por persona (orientativo)</span></div></div>
  <h2>Cada grupo paga lo suyo</h2><p class="note">Lo que trae un grupo para todos lo paga ese grupo. Cada paella o barbacoa la paga el grupo (o los grupos) que se la asignan, aunque se come entre todos. Solo hay que hacer un Bizum cuando alguien adelantó dinero por otro.</p>
  <h3 style="margin-top:18px">Bizums pendientes</h3>
  ${X.list.length?X.list.map((x,k)=>`<div class="debt"><span class="who">${esc(party(x.from))} → ${esc(party(x.to))}</span><span class="amt">${eur(x.amt)}</span><button class="ghost" data-act="settle" data-i="${k}">Hecho</button></div>`).join(''):`<p class="note">${S.expenses.length?'Nada pendiente: cada uno ha pagado lo suyo.':'Cuando apuntéis tickets, aquí saldrán los Bizums que hagan falta.'}</p>`}
@@ -326,6 +336,7 @@ function changed(){armed=null;render();status='pend';paintStatus();clearTimeout(
 root.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.root){S[t.dataset.root]=+t.value||0;return changed()}
+ if(t.dataset.act==='apaid'){const f=S.afam.find(x=>x.id===t.dataset.id);f.paid=t.checked;return changed()}
  if(t.dataset.act==='conf'){const g=grp(t.dataset.id);g.status=t.checked?'confirmado':'estimado';return changed()}
  if(t.dataset.act==='assign'){const it=S.items.find(i=>i.id===t.dataset.item);if(t.checked)it.group=t.dataset.group;else if(it.group===t.dataset.group)it.group='';openG=t.dataset.group;return changed()}
  if(t.dataset.act==='cook'){const di=t.dataset.item,it=S.dishes.find(d=>d.id===di)||S.items.find(i=>i.id===di);it.cooks=it.cooks||[];it.cooks=t.checked?[...new Set([...it.cooks,t.dataset.cook])]:it.cooks.filter(c=>c!==t.dataset.cook);return changed()}
@@ -347,6 +358,7 @@ root.addEventListener('click',async e=>{
   return changed()}
  if(a==='addGroup'){S.groups.push({id:uid(),name:'Nuevo grupo',coord:'',people:0,adults:0,kids:0,status:'pendiente',notes:'',dish:'',guest:false});return changed()}
  if(a==='addDish'){const t=b.dataset.type,n=S.dishes.filter(d=>d.type===t).length+1;S.dishes.push({id:uid(),name:t==='paella'?'Paella '+n:'Barbacoa '+n,type:t,w:t==='paella'?1:2,cooks:[],status:'pendiente',notes:''});return changed()}
+ if(a==='addAfam'){S.afam.push({id:uid(),name:'Nueva familia',a:2,n:0,paid:false});return changed()}
  if(a==='addItem'){S.items.push({id:uid(),name:'Nueva parte',kind:'traen',est:'',group:'',cooks:[],status:'pendiente',notes:''});return changed()}
  if(a==='settle'||a==='settleF'){const x=(a==='settle'?direct():debts()).list[+b.dataset.i];if(x){S.transfers.push({id:uid(),from:x.from,to:x.to,amount:Math.round(x.amt*100)/100,note:'Saldado'});changed()}}
 });
